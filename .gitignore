@@ -1,0 +1,18 @@
+# Środowiska wirtualne
+.venv/
+venv/
+env/
+
+# Zmienne środowiskowe (TAJNE!)
+.env
+
+# Bazy danych (nie wersjonujemy historii w Gicie)
+*.db
+*.sqlite3
+
+# Cache Pythona
+__pycache__/
+*.pyc
+
+# Wygenerowane raporty (będą do pobrania w GitHub Actions)
+reports/
