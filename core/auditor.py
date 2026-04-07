@@ -1,15 +1,26 @@
+"""
+AI Auditing Engine.
+Handles secure communication with the OpenAI API and enforces structured responses
+for Static Application Security Testing (SAST).
+"""
+
 import os
 from openai import OpenAI
 from pydantic import BaseModel, Field
 from dotenv import load_dotenv
 
-# Wczytanie zmiennych środowiskowych (klucz API)
+# Load environment variables (e.g., OPENAI_API_KEY) from a local .env file
 load_dotenv()
+
+# Initialize the OpenAI client securely using the loaded environment variable
 client = OpenAI(api_key=os.environ.get('OPENAI_API_KEY'))
 
 
 class VulnerabilityReport(BaseModel):
-    """Pydantic model enforcing strict structure for the AI security report."""
+    """
+    Pydantic model enforcing a strict JSON structure for the AI security report.
+    This guarantees that the OpenAI API returns data in a predictable, strongly-typed format.
+    """
     is_vulnerable: bool = Field(
         description="True if the code contains security vulnerabilities, False otherwise."
     )
@@ -34,7 +45,15 @@ def audit_code(code_snippet: str, file_name: str) -> VulnerabilityReport:
     """
     Acts as the AI Application Security Engineer.
     Analyzes raw source code for vulnerabilities, explains them, and provides a secure rewrite.
+
+    Args:
+        code_snippet (str): The raw source code content to be analyzed.
+        file_name (str): The name of the file being audited (provides context for the AI).
+
+    Returns:
+        VulnerabilityReport: A structured, parsed Pydantic object containing the audit results.
     """
+    # Define the prompt combining the system's role, rules, and the target code
     prompt = f"""
     You are a Senior Application Security Engineer conducting a SAST (Static Application Security Testing) audit.
     Analyze the following code snippet from the file '{file_name}' for security vulnerabilities, strictly keeping the OWASP Top 10 in mind.
@@ -53,7 +72,8 @@ def audit_code(code_snippet: str, file_name: str) -> VulnerabilityReport:
     6. If the code is perfectly secure, set is_vulnerable to False, explain why it's safe in the explanation field, and return the original code in the remediated_code field.
     """
 
-    # Korzystamy z klienta do parsowania, wymuszając strukturę zdefiniowaną w Pydantic
+    # Utilize the beta parse feature to enforce the structured JSON output
+    # strictly based on the VulnerabilityReport Pydantic model.
     completion = client.beta.chat.completions.parse(
         model="gpt-4o-2024-08-06",
         messages=[
@@ -66,4 +86,5 @@ def audit_code(code_snippet: str, file_name: str) -> VulnerabilityReport:
         response_format=VulnerabilityReport,
     )
 
+    # Return the safely parsed and validated Python object
     return completion.choices[0].message.parsed

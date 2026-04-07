@@ -1,18 +1,32 @@
-# Środowiska wirtualne
+# Środowisko i sekrety
+.env
+.env.*
+
+# Środowiska wirtualne Pythona
 .venv/
 venv/
 env/
+ENV/
 
-# Zmienne środowiskowe (TAJNE!)
-.env
-
-# Bazy danych (nie wersjonujemy historii w Gicie)
-*.db
+# Baza danych i logi lokalne
+audit_logs.db
 *.sqlite3
 
-# Cache Pythona
-__pycache__/
-*.pyc
-
-# Wygenerowane raporty (będą do pobrania w GitHub Actions)
+# Wygenerowane raporty z audytów
 reports/
+
+# Pamięć podręczna Pythona
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Pliki konfiguracyjne IDE (PyCharm / VSCode)
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Pliki systemowe
+.DS_Store
+Thumbs.db

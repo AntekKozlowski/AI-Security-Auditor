@@ -6,15 +6,16 @@ The project demonstrates advanced DevSecOps integration, utilizing the **OpenAI 
 
 ## 📖 Project Description
 
-The main goal of this app is to eliminate security flaws before they reach production. Instead of manual code reviews, you provide a source file (Python, JS, PHP, etc.), and the AI performs a deep architectural audit. It doesn't just find bugs—it explains the logic of the flaw, provides a **Proof of Concept (PoC)** payload that a hacker would use, and generates a fully rewritten, secure version of the code.
+The main goal of this app is to eliminate security flaws before they reach production. Instead of manual code reviews, you provide a source file or an entire directory (Python, JS, PHP, etc.), and the AI performs a deep architectural audit. It doesn't just find bugs—it explains the logic of the flaw, provides a **Proof of Concept (PoC)** payload that a hacker would use, and generates a fully rewritten, secure version of the code.
 
 ## ✨ Key Features
 
 * **🧠 LLM-Powered Security Auditing**: Uses specialized security prompts to detect complex logic flaws, hardcoded secrets, and injection vulnerabilities that traditional regex-based scanners miss.
+* **📂 Automated Bulk Scanning & Scoring**: Recursively scans entire directories, evaluates overall project risk, and assigns a final Security Grade (A to F) based on vulnerability severity.
 * **🔒 Strict Structured Outputs**: Leverages **OpenAI's Structured Outputs** and **Pydantic** to guarantee that the AI always returns a valid, machine-readable security report without hallucinations.
 * **💥 Exploit Scenario Generation**: For every detected flaw, the system generates a technical **Proof of Concept (PoC)** to demonstrate exactly how an attacker could compromise the application.
 * **🛠️ Automated Code Remediation**: The Auditor doesn't just complain—it provides the complete, production-ready, secure version of the analyzed code.
-* **📄 Professional Markdown Reporting**: Automatically generates detailed audit reports in `reports/` folder, perfect for developers or security compliance documentation.
+* **📄 Session-Based Reporting**: Automatically generates detailed markdown reports and a global `SUMMARY_AUDIT.md` in dedicated, timestamped session folders, perfect for compliance documentation.
 * **💾 Relational Data Persistence**: All audit records, severity levels, and vulnerability types are saved to a local **SQLite** database for historical tracking.
 * **🐳 Global Docker Deployment**: Fully containerized environment that pulls the latest source code directly from GitHub, ensuring a consistent audit environment on any machine.
 * **♾️ GitHub Actions CI/CD**: Every push to the repository triggers an automated security scan in the cloud, attaching the Markdown reports as downloadable job artifacts.
@@ -33,9 +34,10 @@ AI-Security-Auditor/
 │   ├── __init__.py
 │   ├── auditor.py          # AI Engine: GPT-4o & Pydantic Schemas
 │   ├── database.py         # DB Manager: SQLite Persistence
-│   └── reporter.py         # Report Engine: Markdown Generator
+│   ├── reporter.py         # Report Engine: Markdown Generator
+│   └── scoring.py          # Grading System: Risk evaluation & A-F score
 ├── test_files/             # Sample vulnerable/secure scripts for testing
-├── reports/                # Auto-generated MD reports (Git-ignored)
+├── reports/                # Auto-generated session folders (Git-ignored)
 ├── main.py                 # CLI entry point & orchestration
 ├── Dockerfile              # Docker image (builds directly from GitHub)
 ├── requirements.txt        # Python dependencies
@@ -78,7 +80,7 @@ Run the application:
 ```cmd
 python main.py
 ```
-*When prompted, enter the file path (e.g., `test_files\bad_login.py`).*
+*When prompted, enter a file path or a directory (e.g., `.` to scan the entire project, or `test_files\`).*
 
 ## 🧪 Continuous Integration (CI/CD)
 

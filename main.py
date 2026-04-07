@@ -1,77 +1,141 @@
+"""
+Main Entry Point.
+Orchestrates the entire Autonomous AI Security Auditor workflow, including user input handling,
+secure directory traversal, AI analysis, database logging, and report generation.
+"""
+
 import os
-import sys
-from core.database import setup_database, log_audit
+from datetime import datetime
+from pathlib import Path
 from core.auditor import audit_code
-from core.reporter import generate_markdown_report
+from core.database import save_audit_result
+from core.reporter import generate_markdown_report, generate_summary_report
+from core.scoring import calculate_score
 
-# Wymuszenie kodowania UTF-8 dla ładnych ikon w konsoli
-sys.stdout.reconfigure(encoding='utf-8')
 
+def get_all_files(directory_path):
+    """
+    Recursively scans a directory for supported source code files while
+    ignoring standard configuration and environment directories.
 
-def read_file(file_path: str) -> str | None:
-    """Helper function to read the source code file."""
-    try:
-        with open(file_path, 'r', encoding='utf-8') as file:
-            return file.read()
-    except FileNotFoundError:
-        print(f"❌ Error: File '{file_path}' not found.")
-        return None
+    Args:
+        directory_path (str): The root path to begin the search.
+
+    Returns:
+        list: A list of absolute file paths targeted for the security audit.
+    """
+    # Define the file extensions supported by the AI auditor
+    extensions = {'.py', '.js', '.php', '.go', '.java', '.ts'}
+    files_to_scan = []
+
+    # Define directories that should be skipped to save time and API tokens
+    ignored_dirs = {'.git', '.venv', 'venv', '__pycache__', 'node_modules', 'reports', '.github'}
+
+    for root, dirs, files in os.walk(directory_path):
+        # Modify the 'dirs' list in-place to prevent os.walk from entering ignored directories
+        dirs[:] = [d for d in dirs if d not in ignored_dirs]
+
+        for file in files:
+            if Path(file).suffix in extensions:
+                files_to_scan.append(os.path.join(root, file))
+
+    return files_to_scan
 
 
 def main():
-    setup_database()
-
+    """
+    The main execution workflow for the CLI application.
+    Handles secure input validation, batch processing, and global result aggregation.
+    """
     print("=" * 60)
-    print("🕵️‍♂️  AUTONOMOUS AI SECURITY AUDITOR (SAST)  🕵️‍♂️")
+    print("🕵️‍♂️  AUTONOMOUS AI SECURITY AUDITOR (BULK SCAN)  🕵️‍♂️")
     print("=" * 60)
 
-    file_path = input("\nEnter the path to the file you want to audit (e.g., test_files/bad_login.py): ")
+    # Prompt the user for the target file or directory
+    path_input = input("\nEnter path to file or directory: ").strip()
 
-    code_content = read_file(file_path)
-    if not code_content:
+    # DEFENSIVE PROGRAMMING: Secure Path Resolution
+    # Using strict=True ensures the path actually exists and prevents Path Traversal vulnerabilities
+    try:
+        target_path = Path(path_input).resolve(strict=True)
+    except FileNotFoundError:
+        print(f"❌ Error: Path '{path_input}' does not exist!")
+        return
+    except Exception as e:
+        print(f"❌ Invalid input: {e}")
         return
 
-    file_name = os.path.basename(file_path)
+    # Determine if the user provided a single file or a directory
+    if target_path.is_file():
+        files_to_scan = [str(target_path)]
+    else:
+        print(f"📁 Scanning directory: {target_path}")
+        files_to_scan = get_all_files(str(target_path))
 
-    print(f"\n🔍 Analyzing '{file_name}' for vulnerabilities...")
+    # Exit early if no scannable files were found
+    if not files_to_scan:
+        print("⚠️ No supported source files found.")
+        return
 
-    # 1. Wykonanie audytu przez AI
-    report = audit_code(code_content, file_name)
+    print(f"🔍 Found {len(files_to_scan)} files. Starting AI Audit...")
 
-    # 2. Zapis do bazy danych
-    log_audit(
-        file_name=file_name,
-        is_vulnerable=report.is_vulnerable,
-        vuln_type=report.vulnerability_type,
-        severity=report.severity
-    )
+    # --- SESSION SETUP ---
+    # Create a unique, timestamped directory for the current scanning session
+    # to keep reports organized and prevent overwriting previous results.
+    session_timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    target_name = target_path.name if target_path.name else "project"
 
-    # 3. Wyświetlenie wyników
-    if report.is_vulnerable:
-        print(f"\n🚨 [CRITICAL ALERT] VULNERABILITIES DETECTED IN {file_name.upper()} 🚨")
-        print("-" * 60)
-        print(f"📌 Type:     {report.vulnerability_type}")
-        print(f"⚠️  Severity: {report.severity}")
-        print(f"📝 Details:  {report.explanation}")
+    # Example: reports/scan_AI-Security-Auditor_20260407_121500
+    session_dir = Path("reports") / f"scan_{target_name}_{session_timestamp}"
+    session_dir.mkdir(parents=True, exist_ok=True)
 
-        # Generowanie raportu
-        report_path = generate_markdown_report(report, file_name)
-        print(f"\n📄 Detailed Markdown report generated: {report_path}")
+    all_results = []
+
+    # Process each discovered file one by one
+    for i, file_path in enumerate(files_to_scan, 1):
+        print(f"[{i}/{len(files_to_scan)}] Analyzing: {file_path}")
+
+        try:
+            # Read the source code from the file
+            with open(file_path, "r", encoding="utf-8") as f:
+                code_content = f.read()
+
+            # Execute the AI security audit
+            report = audit_code(code_content, file_path)
+            all_results.append({'file': file_path, 'report': report})
+
+            # Log the findings into the SQLite database
+            save_audit_result(file_path, report)
+
+            # Generate the detailed markdown report and save it to the session directory
+            generate_markdown_report(report, file_path, session_dir)
+
+            # Output real-time feedback to the console
+            status = "🚨 VULNERABLE" if report.is_vulnerable else "✅ SECURE"
+            severity = f"| Severity: {report.severity}" if report.is_vulnerable else ""
+            print(f"{status} {severity}")
+
+        except Exception as e:
+            # Catch and log any errors during file analysis to prevent the entire batch from crashing
+            print(f"❌ Error analyzing {file_path}: {e}")
+
+    # --- FINALIZATION ---
+    # If at least one file was successfully scanned, generate the global summary
+    if all_results:
+        # Calculate the overall project grade
+        score, grade, color = calculate_score(all_results)
+
+        # Generate the master summary report
+        summary_path = generate_summary_report(all_results, session_dir)
 
         print("\n" + "=" * 60)
-        print("🛠️  REMEDIATED SECURE CODE:")
+        print(f"✅ BULK SCAN COMPLETE")
+        print(f"🏆 FINAL GRADE: {grade} ({score}/100)")
+        print(f"📂 Reports saved in: {session_dir}")
+        print(f"📄 Summary: {summary_path}")
         print("=" * 60)
-        print(report.remediated_code)
-    else:
-        print(f"\n✅ [SECURE] No significant vulnerabilities found in {file_name}.")
-        print(f"📝 Notes: {report.explanation}")
-
-        # Nawet jeśli kod jest bezpieczny, możemy wygenerować raport
-        report_path = generate_markdown_report(report, file_name)
-        print(f"📄 Clean audit report generated: {report_path}")
-
-    print("\n💾 Audit logged in database.")
 
 
+# Standard Python boilerplate to run the main function
 if __name__ == "__main__":
     main()
